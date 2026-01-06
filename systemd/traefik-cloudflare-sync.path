@@ -1,0 +1,8 @@
+[Unit]
+Description=Watch Traefik config for changes and trigger DNS sync
+
+[Path]
+PathModified=/etc/traefik/conf.d/
+
+[Install]
+WantedBy=multi-user.target

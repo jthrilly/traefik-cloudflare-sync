@@ -1,0 +1,17 @@
+[Unit]
+Description=Sync Traefik config to Cloudflare DNS
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/traefik-cloudflare-sync/env
+ExecStart=/usr/local/bin/traefik-cloudflare-sync sync ${TRAEFIK_CONFIG_PATH} --zone ${CLOUDFLARE_ZONE}
+
+# Security hardening
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes

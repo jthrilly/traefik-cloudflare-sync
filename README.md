@@ -15,84 +15,104 @@ This means LAN clients resolve directly to your Traefik instance (and see their 
 
 ## Installation
 
-```bash
-# Using pip
-pip install -e .
+### Quick install (on Traefik host)
 
-# Using uv
-uv pip install -e .
+```bash
+git clone https://github.com/yourusername/traefik-cloudflare-sync.git
+cd traefik-cloudflare-sync
+sudo ./install.sh
+```
+
+This will:
+- Install the Python package
+- Create `/etc/traefik-cloudflare-sync/env` for configuration
+- Install systemd units
+- Enable the path-based trigger (sync on config change)
+
+Options:
+```bash
+# Use timer instead of path watcher
+sudo ./install.sh --mode timer
+
+# Use both (belt and suspenders)
+sudo ./install.sh --mode both
+
+# Install without enabling any service
+sudo ./install.sh --mode none
+```
+
+### Manual install
+
+```bash
+pip install -e .
 ```
 
 ## Configuration
 
-Set your Cloudflare API token:
+Edit `/etc/traefik-cloudflare-sync/env`:
 
 ```bash
-export CF_API_TOKEN="your-token-here"
+# Required
+CF_API_TOKEN=your-cloudflare-api-token-here
+CLOUDFLARE_ZONE=example.com
+TRAEFIK_CONFIG_PATH=/etc/traefik/conf.d/
 ```
 
-The token needs `Zone:DNS:Edit` permissions for your zone.
+The API token needs `Zone:DNS:Edit` permissions.
 
 ## Usage
 
-### Check detected LAN IP
+### CLI commands
 
 ```bash
-# Auto-detect from default route
+# Check detected LAN IP
 traefik-cloudflare-sync detect-ip
 
-# From specific interface
-traefik-cloudflare-sync detect-ip --interface eth0
-```
-
-### List routers in your config
-
-```bash
+# List routers in your config
 traefik-cloudflare-sync list-routers /etc/traefik/conf.d/
-```
 
-### List hostnames that would be synced
-
-```bash
+# List hostnames that would be synced
 traefik-cloudflare-sync list-hostnames /etc/traefik/conf.d/
-```
 
-### Preview sync (dry run)
-
-```bash
-# With auto-detected IP
+# Preview sync (dry run)
 traefik-cloudflare-sync sync /etc/traefik/conf.d/ \
   --zone morsontologica.com \
   --dry-run
 
-# With explicit IP
-traefik-cloudflare-sync sync /etc/traefik/conf.d/ \
-  --zone morsontologica.com \
-  --ip 192.168.1.100 \
-  --dry-run
-
-# With IP from specific interface
-traefik-cloudflare-sync sync /etc/traefik/conf.d/ \
-  --zone morsontologica.com \
-  --interface eth0 \
-  --dry-run
-```
-
-### Sync DNS records
-
-```bash
+# Sync DNS records
 traefik-cloudflare-sync sync /etc/traefik/conf.d/ \
   --zone morsontologica.com
+
+# List Cloudflare records
+traefik-cloudflare-sync list-records --zone morsontologica.com
+traefik-cloudflare-sync list-records --zone morsontologica.com --managed-only
 ```
 
-### List existing Cloudflare records
+### systemd
+
+After installation, the service can be triggered in two ways:
+
+**Path-based** (default): Syncs whenever files in `/etc/traefik/conf.d/` change.
 
 ```bash
-# All A records
-traefik-cloudflare-sync list-records --zone morsontologica.com
+# Status
+systemctl status traefik-cloudflare-sync.path
 
-# Only records managed by this tool
-traefik-cloudflare-sync list-records --zone morsontologica.com --managed-only
+# Logs
+journalctl -u traefik-cloudflare-sync.service
+```
+
+**Timer-based**: Syncs every 5 minutes regardless of changes.
+
+```bash
+# Enable timer instead of/alongside path
+systemctl enable --now traefik-cloudflare-sync.timer
+```
+
+**Manual trigger**:
+
+```bash
+systemctl start traefik-cloudflare-sync.service
 ```
 
 ## Options
@@ -118,49 +138,22 @@ When you run `sync`:
 - Records with our tag that are **not** in your config are deleted
 - Records without our tag are never touched
 
-This means you can safely have manually-managed records alongside auto-synced ones.
+Use `--no-prune` to disable deletion.
 
-Use `--no-prune` if you want to disable deletion.
+## Files
 
-## Automation
-
-### Run on config changes (systemd path unit)
-
-Create `/etc/systemd/system/traefik-dns-sync.path`:
-
-```ini
-[Unit]
-Description=Watch Traefik config for changes
-
-[Path]
-PathModified=/etc/traefik/conf.d/
-
-[Install]
-WantedBy=multi-user.target
+```
+/etc/traefik-cloudflare-sync/env     # Configuration (API token, zone, paths)
+/etc/systemd/system/
+  traefik-cloudflare-sync.service    # Oneshot service
+  traefik-cloudflare-sync.path       # Path watcher trigger
+  traefik-cloudflare-sync.timer      # Timer trigger (alternative)
 ```
 
-Create `/etc/systemd/system/traefik-dns-sync.service`:
-
-```ini
-[Unit]
-Description=Sync Traefik config to Cloudflare DNS
-
-[Service]
-Type=oneshot
-Environment=CF_API_TOKEN=your-token-here
-ExecStart=/usr/local/bin/traefik-cloudflare-sync sync /etc/traefik/conf.d/ --zone example.com
-```
-
-Enable with:
+## Uninstall
 
 ```bash
-systemctl enable --now traefik-dns-sync.path
-```
-
-### Run on a schedule (cron)
-
-```cron
-*/5 * * * * CF_API_TOKEN=your-token /usr/local/bin/traefik-cloudflare-sync sync /etc/traefik/conf.d/ --zone example.com
+sudo ./uninstall.sh
 ```
 
 ## License
