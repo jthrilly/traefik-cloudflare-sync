@@ -24,7 +24,8 @@ sudo ./install.sh
 ```
 
 This will:
-- Install the Python package
+- Install [uv](https://docs.astral.sh/uv/) if not present
+- Install the Python package via `uv tool install`
 - Create `/etc/traefik-cloudflare-sync/env` for configuration
 - Install systemd units
 - Enable the path-based trigger (sync on config change)
@@ -44,7 +45,15 @@ sudo ./install.sh --mode none
 ### Manual install
 
 ```bash
-pip install -e .
+# Install uv if you don't have it
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
+# Install as a tool
+uv tool install .
+
+# Or for development
+uv sync
+uv run traefik-cloudflare-sync --help
 ```
 
 ## Configuration
@@ -131,7 +140,7 @@ systemctl start traefik-cloudflare-sync.service
 
 ## How pruning works
 
-Records created by this tool are tagged with a comment: `Managed by traefik-cloudflare-sync`. 
+Records created by this tool are tagged with a comment: `Managed by traefik-cloudflare-sync`.
 
 When you run `sync`:
 - Records matching hostnames in your config are created/updated

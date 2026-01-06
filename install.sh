@@ -25,57 +25,66 @@ check_root() {
 }
 
 check_dependencies() {
-    local missing=()
-    
     if ! command -v python3 &> /dev/null; then
-        missing+=("python3")
+        error "python3 is required but not installed"
+        exit 1
     fi
-    
-    if ! command -v pip3 &> /dev/null && ! command -v pip &> /dev/null; then
-        missing+=("pip")
+}
+
+install_uv() {
+    if command -v uv &> /dev/null; then
+        info "uv is already installed"
+        return
     fi
-    
-    if [[ ${#missing[@]} -gt 0 ]]; then
-        error "Missing dependencies: ${missing[*]}"
+
+    info "Installing uv..."
+    curl -LsSf https://astral.sh/uv/install.sh | sh
+
+    # Add to path for this session
+    export PATH="$HOME/.local/bin:$PATH"
+
+    if ! command -v uv &> /dev/null; then
+        error "Failed to install uv"
         exit 1
     fi
 }
 
 install_package() {
-    info "Installing Python package..."
-    
-    # Prefer pip3, fall back to pip
-    local pip_cmd="pip3"
-    if ! command -v pip3 &> /dev/null; then
-        pip_cmd="pip"
-    fi
-    
-    # Install to system
-    $pip_cmd install --break-system-packages "$SCRIPT_DIR" || \
-        $pip_cmd install "$SCRIPT_DIR"
-    
-    # Verify installation
-    if command -v traefik-cloudflare-sync &> /dev/null; then
-        info "Package installed successfully"
+    info "Installing Python package with uv..."
+
+    # Install the package system-wide
+    uv tool install "$SCRIPT_DIR" --force
+
+    # Create symlink to make it available system-wide
+    local uv_bin
+    uv_bin="$(uv tool dir)/bin/traefik-cloudflare-sync"
+
+    if [[ -f "$uv_bin" ]]; then
+        ln -sf "$uv_bin" "${INSTALL_PREFIX}/bin/traefik-cloudflare-sync"
+        info "Created symlink at ${INSTALL_PREFIX}/bin/traefik-cloudflare-sync"
     else
-        # Try to find where it was installed and symlink
-        local bin_path
-        bin_path=$(python3 -c "import site; print(site.USER_BASE)")/bin/traefik-cloudflare-sync
-        if [[ -f "$bin_path" ]]; then
-            ln -sf "$bin_path" "${INSTALL_PREFIX}/bin/traefik-cloudflare-sync"
-            info "Created symlink to ${INSTALL_PREFIX}/bin/traefik-cloudflare-sync"
+        # Try alternative location
+        uv_bin="$HOME/.local/bin/traefik-cloudflare-sync"
+        if [[ -f "$uv_bin" ]]; then
+            ln -sf "$uv_bin" "${INSTALL_PREFIX}/bin/traefik-cloudflare-sync"
+            info "Created symlink at ${INSTALL_PREFIX}/bin/traefik-cloudflare-sync"
         else
-            warn "Could not find installed binary, you may need to add it to PATH"
+            warn "Could not find installed binary, checking PATH..."
+            if command -v traefik-cloudflare-sync &> /dev/null; then
+                info "Package is available in PATH"
+            else
+                warn "You may need to add ~/.local/bin to your PATH"
+            fi
         fi
     fi
 }
 
 install_config() {
     info "Setting up configuration directory..."
-    
+
     mkdir -p "$CONFIG_DIR"
     chmod 750 "$CONFIG_DIR"
-    
+
     if [[ ! -f "$CONFIG_DIR/env" ]]; then
         cp "$SCRIPT_DIR/systemd/env.example" "$CONFIG_DIR/env"
         chmod 600 "$CONFIG_DIR/env"
@@ -87,19 +96,19 @@ install_config() {
 
 install_systemd() {
     info "Installing systemd units..."
-    
+
     cp "$SCRIPT_DIR/systemd/traefik-cloudflare-sync.service" "$SYSTEMD_DIR/"
     cp "$SCRIPT_DIR/systemd/traefik-cloudflare-sync.path" "$SYSTEMD_DIR/"
     cp "$SCRIPT_DIR/systemd/traefik-cloudflare-sync.timer" "$SYSTEMD_DIR/"
-    
+
     systemctl daemon-reload
-    
+
     info "Systemd units installed"
 }
 
 enable_service() {
     local mode="${1:-path}"
-    
+
     case "$mode" in
         path)
             info "Enabling path-based activation (sync on config change)..."
@@ -146,7 +155,7 @@ EOF
 
 main() {
     local mode="path"
-    
+
     while [[ $# -gt 0 ]]; do
         case "$1" in
             -m|--mode)
@@ -164,18 +173,19 @@ main() {
                 ;;
         esac
     done
-    
+
     check_root
     check_dependencies
-    
+    install_uv
+
     info "Installing traefik-cloudflare-sync..."
     echo
-    
+
     install_package
     install_config
     install_systemd
     enable_service "$mode"
-    
+
     echo
     info "Installation complete!"
     echo
