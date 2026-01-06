@@ -27,11 +27,9 @@ stop_services() {
     info "Stopping services..."
 
     systemctl stop traefik-cloudflare-sync.path 2>/dev/null || true
-    systemctl stop traefik-cloudflare-sync.timer 2>/dev/null || true
     systemctl stop traefik-cloudflare-sync.service 2>/dev/null || true
 
     systemctl disable traefik-cloudflare-sync.path 2>/dev/null || true
-    systemctl disable traefik-cloudflare-sync.timer 2>/dev/null || true
 }
 
 remove_systemd() {
@@ -39,7 +37,6 @@ remove_systemd() {
 
     rm -f "$SYSTEMD_DIR/traefik-cloudflare-sync.service"
     rm -f "$SYSTEMD_DIR/traefik-cloudflare-sync.path"
-    rm -f "$SYSTEMD_DIR/traefik-cloudflare-sync.timer"
 
     systemctl daemon-reload
 }

@@ -99,7 +99,6 @@ install_systemd() {
 
     cp "$SCRIPT_DIR/systemd/traefik-cloudflare-sync.service" "$SYSTEMD_DIR/"
     cp "$SCRIPT_DIR/systemd/traefik-cloudflare-sync.path" "$SYSTEMD_DIR/"
-    cp "$SCRIPT_DIR/systemd/traefik-cloudflare-sync.timer" "$SYSTEMD_DIR/"
 
     systemctl daemon-reload
 
@@ -107,32 +106,15 @@ install_systemd() {
 }
 
 enable_service() {
-    local mode="${1:-path}"
+    local enable="${1:-true}"
 
-    case "$mode" in
-        path)
-            info "Enabling path-based activation (sync on config change)..."
-            systemctl enable traefik-cloudflare-sync.path
-            systemctl start traefik-cloudflare-sync.path
-            ;;
-        timer)
-            info "Enabling timer-based activation (sync every 5 minutes)..."
-            systemctl enable traefik-cloudflare-sync.timer
-            systemctl start traefik-cloudflare-sync.timer
-            ;;
-        both)
-            info "Enabling both path and timer activation..."
-            systemctl enable traefik-cloudflare-sync.path traefik-cloudflare-sync.timer
-            systemctl start traefik-cloudflare-sync.path traefik-cloudflare-sync.timer
-            ;;
-        none)
-            info "Skipping service activation"
-            ;;
-        *)
-            error "Unknown mode: $mode"
-            exit 1
-            ;;
-    esac
+    if [[ "$enable" == "true" ]]; then
+        info "Enabling path-based activation (sync on config change)..."
+        systemctl enable traefik-cloudflare-sync.path
+        systemctl start traefik-cloudflare-sync.path
+    else
+        info "Skipping service activation"
+    fi
 }
 
 print_usage() {
@@ -142,7 +124,7 @@ Usage: $0 [OPTIONS]
 Install traefik-cloudflare-sync and configure systemd services.
 
 Options:
-    -m, --mode MODE     Activation mode: path, timer, both, none (default: path)
+    --no-enable         Don't enable the systemd path watcher
     -h, --help          Show this help message
 
 After installation:
@@ -154,13 +136,13 @@ EOF
 }
 
 main() {
-    local mode="path"
+    local enable="true"
 
     while [[ $# -gt 0 ]]; do
         case "$1" in
-            -m|--mode)
-                mode="$2"
-                shift 2
+            --no-enable)
+                enable="false"
+                shift
                 ;;
             -h|--help)
                 print_usage
@@ -184,7 +166,7 @@ main() {
     install_package
     install_config
     install_systemd
-    enable_service "$mode"
+    enable_service "$enable"
 
     echo
     info "Installation complete!"

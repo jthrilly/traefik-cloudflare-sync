@@ -28,18 +28,12 @@ This will:
 - Install the Python package via `uv tool install`
 - Create `/etc/traefik-cloudflare-sync/env` for configuration
 - Install systemd units
-- Enable the path-based trigger (sync on config change)
+- Enable the path watcher (sync on config change)
 
 Options:
 ```bash
-# Use timer instead of path watcher
-sudo ./install.sh --mode timer
-
-# Use both (belt and suspenders)
-sudo ./install.sh --mode both
-
-# Install without enabling any service
-sudo ./install.sh --mode none
+# Install without enabling the systemd service
+sudo ./install.sh --no-enable
 ```
 
 ### Manual install
@@ -99,9 +93,7 @@ traefik-cloudflare-sync list-records --zone morsontologica.com --managed-only
 
 ### systemd
 
-After installation, the service can be triggered in two ways:
-
-**Path-based** (default): Syncs whenever files in `/etc/traefik/conf.d/` change.
+The path watcher triggers a sync whenever files in `/etc/traefik/conf.d/` change.
 
 ```bash
 # Status
@@ -109,18 +101,8 @@ systemctl status traefik-cloudflare-sync.path
 
 # Logs
 journalctl -u traefik-cloudflare-sync.service
-```
 
-**Timer-based**: Syncs every 5 minutes regardless of changes.
-
-```bash
-# Enable timer instead of/alongside path
-systemctl enable --now traefik-cloudflare-sync.timer
-```
-
-**Manual trigger**:
-
-```bash
+# Manual trigger
 systemctl start traefik-cloudflare-sync.service
 ```
 
@@ -156,7 +138,6 @@ Use `--no-prune` to disable deletion.
 /etc/systemd/system/
   traefik-cloudflare-sync.service    # Oneshot service
   traefik-cloudflare-sync.path       # Path watcher trigger
-  traefik-cloudflare-sync.timer      # Timer trigger (alternative)
 ```
 
 ## Uninstall
